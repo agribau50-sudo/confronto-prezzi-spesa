@@ -1,0 +1,389 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+<title>Confronto Prezzi</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/quagga/0.12.1/quagga.min.js"></script>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: monospace; background: #f5f5f5; color: #111; font-size: 16px; }
+
+  header { background: #111; color: #fff; padding: 12px 16px; display: flex; align-items: center; justify-content: space-between; }
+  header h1 { font-size: 18px; letter-spacing: 1px; }
+  header span { font-size: 12px; color: #aaa; }
+
+  .tabs { display: flex; background: #222; }
+  .tab { flex: 1; padding: 10px; text-align: center; color: #aaa; font-size: 13px; cursor: pointer; border-bottom: 3px solid transparent; }
+  .tab.active { color: #fff; border-bottom-color: #f0c040; }
+
+  .page { display: none; padding: 12px; }
+  .page.active { display: block; }
+
+  /* INSERISCI */
+  .field { margin-bottom: 10px; }
+  .field label { display: block; font-size: 12px; color: #555; margin-bottom: 4px; text-transform: uppercase; letter-spacing: 0.5px; }
+  .field input, .field select { width: 100%; padding: 10px; border: 1px solid #ccc; background: #fff; font-family: monospace; font-size: 15px; }
+  .field input:focus, .field select:focus { outline: 2px solid #f0c040; border-color: #f0c040; }
+
+  .btn { width: 100%; padding: 13px; background: #111; color: #fff; border: none; font-family: monospace; font-size: 15px; cursor: pointer; margin-top: 6px; letter-spacing: 1px; }
+  .btn:active { background: #333; }
+  .btn.secondary { background: #fff; color: #111; border: 1px solid #ccc; margin-top: 4px; }
+  .btn.danger { background: #c00; }
+
+  /* SCANNER */
+  #scanner-wrap { position: relative; background: #000; overflow: hidden; height: 220px; display: none; }
+  #scanner-wrap video, #scanner-wrap canvas { position: absolute; top: 0; left: 0; width: 100% !important; height: 100% !important; object-fit: cover; }
+  .scan-line { position: absolute; top: 50%; left: 0; right: 0; height: 2px; background: #f0c040; z-index: 10; animation: scan 1.5s ease-in-out infinite alternate; }
+  @keyframes scan { from { top: 30%; } to { top: 70%; } }
+  #scan-result { padding: 8px 12px; background: #e8f5e9; border-left: 3px solid #4caf50; font-size: 13px; margin-top: 8px; display: none; }
+
+  /* CONFRONTA */
+  .search-bar { display: flex; gap: 6px; margin-bottom: 12px; }
+  .search-bar input { flex: 1; padding: 10px; border: 1px solid #ccc; font-family: monospace; font-size: 14px; }
+  .search-bar button { padding: 10px 14px; background: #111; color: #fff; border: none; font-size: 18px; cursor: pointer; }
+
+  .product-card { background: #fff; border: 1px solid #ddd; margin-bottom: 12px; }
+  .product-name { background: #111; color: #fff; padding: 8px 12px; font-size: 13px; letter-spacing: 0.5px; }
+  .price-row { display: flex; justify-content: space-between; align-items: center; padding: 8px 12px; border-bottom: 1px solid #eee; font-size: 15px; }
+  .price-row:last-child { border-bottom: none; }
+  .price-row .shop { color: #555; font-size: 13px; }
+  .price-row .price { font-weight: bold; }
+  .price-row.best { background: #fffde7; }
+  .price-row.best .price { color: #b8860b; }
+  .best-tag { font-size: 10px; background: #f0c040; color: #111; padding: 2px 5px; margin-left: 6px; }
+  .price-row .date { font-size: 11px; color: #aaa; }
+  .price-row .del-btn { background: none; border: none; color: #ccc; font-size: 16px; cursor: pointer; padding: 0 4px; }
+  .price-row .del-btn:hover { color: #c00; }
+
+  .empty { text-align: center; color: #aaa; padding: 40px 20px; font-size: 14px; }
+
+  /* IMPOSTAZIONI */
+  .setting-row { background: #fff; border: 1px solid #ddd; padding: 12px; margin-bottom: 8px; }
+  .setting-row label { font-size: 12px; color: #555; display: block; margin-bottom: 4px; text-transform: uppercase; }
+  .setting-row input { width: 100%; padding: 8px; border: 1px solid #ccc; font-family: monospace; font-size: 13px; }
+  .info-box { background: #fffde7; border-left: 3px solid #f0c040; padding: 10px 12px; font-size: 12px; line-height: 1.6; margin-bottom: 10px; color: #555; }
+  .status-dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 6px; }
+  .dot-ok { background: #4caf50; }
+  .dot-err { background: #f44336; }
+  .dot-wait { background: #aaa; }
+  #sync-status { font-size: 13px; padding: 8px 0; }
+
+  .negozi-list { background: #fff; border: 1px solid #ddd; }
+  .negozio-item { display: flex; justify-content: space-between; align-items: center; padding: 8px 12px; border-bottom: 1px solid #eee; font-size: 14px; }
+  .negozio-item:last-child { border-bottom: none; }
+  .negozio-item button { background: none; border: none; color: #aaa; cursor: pointer; font-size: 16px; }
+
+  .section-title { font-size: 11px; text-transform: uppercase; letter-spacing: 1px; color: #888; margin: 14px 0 6px; }
+</style>
+</head>
+<body>
+
+<header>
+  <h1>CONFRONTO PREZZI</h1>
+  <span id="header-count">0 prezzi</span>
+</header>
+
+<div class="tabs">
+  <div class="tab active" onclick="showPage('inserisci')">+ AGGIUNGI</div>
+  <div class="tab" onclick="showPage('confronta')">CONFRONTA</div>
+  <div class="tab" onclick="showPage('impostazioni')">⚙ CONFIG</div>
+</div>
+
+<!-- PAGINA: INSERISCI -->
+<div class="page active" id="page-inserisci">
+  <div style="margin-bottom:10px; margin-top:8px;">
+    <button class="btn secondary" onclick="toggleScanner()">📷 SCANSIONA BARCODE</button>
+  </div>
+  <div id="scanner-wrap">
+    <div class="scan-line"></div>
+  </div>
+  <div id="scan-result"></div>
+
+  <div class="field">
+    <label>Codice a barre</label>
+    <input type="text" id="barcode" placeholder="Es. 8001120888816" inputmode="numeric">
+  </div>
+  <div class="field">
+    <label>Nome prodotto</label>
+    <input type="text" id="nome" placeholder="Es. Pasta Barilla 500g">
+  </div>
+  <div class="field">
+    <label>Negozio</label>
+    <select id="negozio"></select>
+  </div>
+  <div class="field">
+    <label>Prezzo (€)</label>
+    <input type="number" id="prezzo" step="0.01" min="0" placeholder="Es. 1.29" inputmode="decimal">
+  </div>
+  <button class="btn" onclick="salva()">SALVA</button>
+</div>
+
+<!-- PAGINA: CONFRONTA -->
+<div class="page" id="page-confronta">
+  <div class="search-bar">
+    <input type="text" id="cerca" placeholder="Cerca prodotto o barcode..." oninput="renderConfronta()">
+    <button onclick="document.getElementById('cerca').value=''; renderConfronta()">×</button>
+  </div>
+  <div id="lista-confronto"></div>
+</div>
+
+<!-- PAGINA: IMPOSTAZIONI -->
+<div class="page" id="page-impostazioni">
+  <div class="info-box">
+    Collega Google Sheets per salvare lo storico nel cloud. Segui i passi sotto per ottenere l'URL del tuo foglio.
+  </div>
+
+  <div class="section-title">Google Sheets (opzionale)</div>
+  <div class="setting-row">
+    <label>URL Web App Google Sheets</label>
+    <input type="text" id="sheets-url" placeholder="https://script.google.com/macros/s/..." oninput="salvaConfig()">
+  </div>
+  <div id="sync-status"><span class="status-dot dot-wait"></span>Non configurato</div>
+  <button class="btn secondary" onclick="testSheets()">TESTA CONNESSIONE</button>
+  <button class="btn secondary" onclick="sincronizzaTutto()">⬆ SINCRONIZZA TUTTO</button>
+
+  <div class="info-box" style="margin-top:12px;">
+    <b>Come configurare Sheets:</b><br>
+    1. Crea un Google Sheet con colonne: barcode, nome, negozio, prezzo, data<br>
+    2. Vai su Estensioni → Apps Script<br>
+    3. Incolla lo script (vedi sotto) e fai "Distribuisci come app web"<br>
+    4. Copia l'URL e incollalo qui sopra
+  </div>
+  <button class="btn secondary" onclick="mostraScript()">📋 MOSTRA APPS SCRIPT</button>
+  <pre id="script-box" style="display:none; background:#fff; border:1px solid #ddd; padding:10px; font-size:11px; white-space:pre-wrap; margin-top:8px; line-height:1.5;"></pre>
+
+  <div class="section-title">Negozi</div>
+  <div id="negozi-list" class="negozi-list"></div>
+  <div style="display:flex; gap:6px; margin-top:8px;">
+    <input type="text" id="nuovo-negozio" placeholder="Nome negozio..." style="flex:1; padding:9px; border:1px solid #ccc; font-family:monospace; font-size:14px;">
+    <button class="btn" style="width:auto; padding:9px 16px; margin:0;" onclick="aggiungiNegozio()">+</button>
+  </div>
+
+  <div class="section-title">Dati locali</div>
+  <button class="btn secondary" onclick="esportaCSV()">⬇ ESPORTA CSV</button>
+  <button class="btn danger" style="margin-top:6px;" onclick="cancellaAll()">🗑 CANCELLA TUTTI I DATI</button>
+</div>
+
+<script>
+// ===== STORAGE =====
+let db = JSON.parse(localStorage.getItem('prezzi_db') || '[]');
+let config = JSON.parse(localStorage.getItem('prezzi_config') || '{"negozi":["Conad","Coop","Eurospin","Lidl","Carrefour"],"sheetsUrl":""}');
+
+function saveDB() {
+  localStorage.setItem('prezzi_db', JSON.stringify(db));
+  document.getElementById('header-count').textContent = db.length + ' prezzi';
+}
+function saveConfig() { localStorage.setItem('prezzi_config', JSON.stringify(config)); }
+
+// ===== TABS =====
+function showPage(id) {
+  document.querySelectorAll('.page').forEach(p => p.classList.remove('active'));
+  document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+  document.getElementById('page-' + id).classList.add('active');
+  event.target.classList.add('active');
+  if (id === 'confronta') renderConfronta();
+  if (id === 'impostazioni') renderImpostazioni();
+}
+
+// ===== SCANNER =====
+let scannerOn = false;
+function toggleScanner() {
+  const wrap = document.getElementById('scanner-wrap');
+  if (!scannerOn) {
+    wrap.style.display = 'block';
+    Quagga.init({
+      inputStream: { type: 'LiveStream', target: wrap, constraints: { facingMode: 'environment', width: 640, height: 480 } },
+      decoder: { readers: ['ean_reader', 'ean_8_reader', 'code_128_reader', 'upc_reader'] },
+      locate: true
+    }, err => {
+      if (err) { alert('Fotocamera non disponibile: ' + err); wrap.style.display = 'none'; return; }
+      Quagga.start();
+      scannerOn = true;
+    });
+    Quagga.onDetected(data => {
+      const code = data.codeResult.code;
+      document.getElementById('barcode').value = code;
+      const res = document.getElementById('scan-result');
+      res.style.display = 'block';
+      res.textContent = '✓ Rilevato: ' + code;
+      // cerca nome esistente
+      const found = db.find(r => r.barcode === code);
+      if (found) document.getElementById('nome').value = found.nome;
+      stopScanner();
+    });
+  } else { stopScanner(); }
+}
+function stopScanner() {
+  Quagga.stop();
+  scannerOn = false;
+  document.getElementById('scanner-wrap').style.display = 'none';
+}
+
+// ===== SALVA =====
+function salva() {
+  const barcode = document.getElementById('barcode').value.trim();
+  const nome = document.getElementById('nome').value.trim();
+  const negozio = document.getElementById('negozio').value;
+  const prezzo = parseFloat(document.getElementById('prezzo').value);
+  if (!barcode || !nome || !negozio || isNaN(prezzo)) { alert('Compila tutti i campi'); return; }
+  const record = { barcode, nome, negozio, prezzo, data: new Date().toLocaleDateString('it-IT') };
+  db.push(record);
+  saveDB();
+  // reset
+  document.getElementById('barcode').value = '';
+  document.getElementById('prezzo').value = '';
+  document.getElementById('scan-result').style.display = 'none';
+  // sync sheets
+  if (config.sheetsUrl) inviaASheets(record);
+  alert('✓ Salvato!');
+}
+
+// ===== CONFRONTA =====
+function renderConfronta() {
+  const cerca = document.getElementById('cerca').value.toLowerCase();
+  const container = document.getElementById('lista-confronto');
+  // raggruppa per barcode
+  const gruppi = {};
+  db.forEach(r => {
+    if (cerca && !r.nome.toLowerCase().includes(cerca) && !r.barcode.includes(cerca)) return;
+    if (!gruppi[r.barcode]) gruppi[r.barcode] = { nome: r.nome, prezzi: [] };
+    gruppi[r.barcode].prezzi.push(r);
+  });
+  const keys = Object.keys(gruppi);
+  if (!keys.length) { container.innerHTML = '<div class="empty">Nessun prodotto trovato.<br>Aggiungi prezzi dalla schermata +</div>'; return; }
+  let html = '';
+  keys.forEach(bc => {
+    const g = gruppi[bc];
+    // prendi ultimo prezzo per negozio
+    const byShop = {};
+    g.prezzi.forEach(r => { byShop[r.negozio] = r; });
+    const rows = Object.values(byShop).sort((a, b) => a.prezzo - b.prezzo);
+    const minP = rows[0].prezzo;
+    html += `<div class="product-card">`;
+    html += `<div class="product-name">${g.nome} <span style="color:#aaa;font-size:11px;">${bc}</span></div>`;
+    rows.forEach((r, i) => {
+      const isBest = r.prezzo === minP;
+      html += `<div class="price-row${isBest ? ' best' : ''}">
+        <span class="shop">${r.negozio}</span>
+        <span>
+          <span class="price">€ ${r.prezzo.toFixed(2)}</span>
+          ${isBest && rows.length > 1 ? '<span class="best-tag">MIGLIOR PREZZO</span>' : ''}
+          <span class="date">${r.data}</span>
+          <button class="del-btn" onclick="eliminaRecord('${bc}','${r.negozio}')">✕</button>
+        </span>
+      </div>`;
+    });
+    if (rows.length > 1) {
+      const diff = (rows[rows.length-1].prezzo - minP).toFixed(2);
+      html += `<div style="padding:6px 12px; font-size:12px; color:#888; border-top:1px solid #eee;">Risparmio max: <b>€ ${diff}</b></div>`;
+    }
+    html += `</div>`;
+  });
+  container.innerHTML = html;
+}
+
+function eliminaRecord(barcode, negozio) {
+  if (!confirm('Elimina questo prezzo?')) return;
+  // rimuovi solo l'ultimo record con quel barcode+negozio
+  const idx = db.map((r,i) => r.barcode===barcode && r.negozio===negozio ? i : -1).filter(i=>i>=0).pop();
+  if (idx !== undefined) db.splice(idx, 1);
+  saveDB();
+  renderConfronta();
+}
+
+// ===== IMPOSTAZIONI =====
+function renderImpostazioni() {
+  document.getElementById('sheets-url').value = config.sheetsUrl || '';
+  renderNegozi();
+}
+function salvaConfig() { config.sheetsUrl = document.getElementById('sheets-url').value.trim(); saveConfig(); }
+
+function renderNegozi() {
+  const list = document.getElementById('negozi-list');
+  list.innerHTML = config.negozi.map((n, i) =>
+    `<div class="negozio-item">${n}<button onclick="rimuoviNegozio(${i})">✕</button></div>`
+  ).join('');
+  // aggiorna select
+  const sel = document.getElementById('negozio');
+  sel.innerHTML = config.negozi.map(n => `<option>${n}</option>`).join('');
+}
+function aggiungiNegozio() {
+  const val = document.getElementById('nuovo-negozio').value.trim();
+  if (!val) return;
+  if (!config.negozi.includes(val)) { config.negozi.push(val); saveConfig(); renderNegozi(); }
+  document.getElementById('nuovo-negozio').value = '';
+}
+function rimuoviNegozio(i) { config.negozi.splice(i, 1); saveConfig(); renderNegozi(); }
+
+// ===== GOOGLE SHEETS =====
+async function inviaASheets(record) {
+  if (!config.sheetsUrl) return;
+  try {
+    await fetch(config.sheetsUrl, {
+      method: 'POST', mode: 'no-cors',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(record)
+    });
+  } catch(e) { console.warn('Sheets sync error', e); }
+}
+async function testSheets() {
+  const url = document.getElementById('sheets-url').value.trim();
+  if (!url) { alert('Inserisci prima l\'URL'); return; }
+  const el = document.getElementById('sync-status');
+  el.innerHTML = '<span class="status-dot dot-wait"></span>Test in corso...';
+  try {
+    await fetch(url, { method: 'POST', mode: 'no-cors', headers: {'Content-Type':'application/json'}, body: JSON.stringify({test:true}) });
+    el.innerHTML = '<span class="status-dot dot-ok"></span>Connessione OK';
+  } catch(e) {
+    el.innerHTML = '<span class="status-dot dot-err"></span>Errore: ' + e.message;
+  }
+}
+async function sincronizzaTutto() {
+  if (!config.sheetsUrl) { alert('Configura prima l\'URL Sheets'); return; }
+  if (!confirm(`Sincronizza ${db.length} record su Google Sheets?`)) return;
+  for (const r of db) await inviaASheets(r);
+  alert('Sincronizzazione completata!');
+}
+
+function mostraScript() {
+  const box = document.getElementById('script-box');
+  if (box.style.display === 'none') {
+    box.style.display = 'block';
+    box.textContent = `function doPost(e) {
+  var ss = SpreadsheetApp.getActiveSpreadsheet();
+  var sheet = ss.getSheetByName("Prezzi") || ss.insertSheet("Prezzi");
+  if (sheet.getLastRow() === 0) {
+    sheet.appendRow(["Barcode","Nome","Negozio","Prezzo","Data"]);
+  }
+  var data = JSON.parse(e.postData.contents);
+  if (!data.test) {
+    sheet.appendRow([data.barcode, data.nome, data.negozio, data.prezzo, data.data]);
+  }
+  return ContentService.createTextOutput("OK");
+}`;
+  } else { box.style.display = 'none'; }
+}
+
+// ===== EXPORT =====
+function esportaCSV() {
+  const rows = [['Barcode','Nome','Negozio','Prezzo','Data']].concat(
+    db.map(r => [r.barcode, r.nome, r.negozio, r.prezzo, r.data])
+  );
+  const csv = rows.map(r => r.join(';')).join('\n');
+  const a = document.createElement('a');
+  a.href = 'data:text/csv;charset=utf-8,' + encodeURIComponent(csv);
+  a.download = 'prezzi_' + new Date().toISOString().slice(0,10) + '.csv';
+  a.click();
+}
+function cancellaAll() {
+  if (!confirm('Cancellare TUTTI i dati? Azione irreversibile.')) return;
+  db = []; saveDB(); renderConfronta(); alert('Dati cancellati.');
+}
+
+// ===== INIT =====
+renderNegozi();
+document.getElementById('header-count').textContent = db.length + ' prezzi';
+</script>
+</body>
+</html>
